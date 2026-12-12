@@ -22,6 +22,8 @@ void main() {
     tester,
   ) async {
     final firstRun = Completer<Map<String, dynamic>>();
+    final secondRun = Completer<Map<String, dynamic>>();
+    var calls = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: TestRowDetailPage(
@@ -38,7 +40,10 @@ void main() {
           station: 'BARC',
           horizon: 1,
           model: const {'name': 'HistGradientBoosting'},
-          runPrediction: (station, horizon, row) => firstRun.future,
+          runPrediction: (station, horizon, row) {
+            calls += 1;
+            return calls == 1 ? firstRun.future : secondRun.future;
+          },
         ),
       ),
     );
@@ -71,6 +76,26 @@ void main() {
     expect(find.text('Yes'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Run model again'), 220);
     expect(find.text('Run model again'), findsOneWidget);
+    await tester.tap(find.text('Run model again'));
+    await tester.pump();
+    expect(calls, 2);
+    expect(find.text('Running model again…'), findsOneWidget);
+    expect(find.text('Run model again'), findsNothing);
+    secondRun.complete({
+      'source': 'on_device_model_inference',
+      'predicted': 45.0,
+      'actual': 40.0,
+      'lower': 35.0,
+      'upper': 48.0,
+      'model': 'HistGradientBoosting',
+      'inference_ms': 11,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Model run #2 complete · result updated'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(find.text('45.0'), findsWidgets);
+    expect(find.text('MODEL RUN #2 COMPLETE'), findsOneWidget);
   });
 
   testWidgets('faculty can page through rows and open a prediction', (

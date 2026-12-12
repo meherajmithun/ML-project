@@ -908,12 +908,14 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
   Map<String, dynamic>? result;
   String? error;
   bool running = false;
+  int runCount = 0;
 
   Future<void> runModel() async {
+    if (running) return;
+    final rerun = result != null;
     setState(() {
       running = true;
       error = null;
-      result = null;
     });
     try {
       final response = await (widget.runPrediction ?? requestPrediction)(
@@ -921,9 +923,33 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
         widget.horizon,
         widget.row,
       );
-      if (mounted) setState(() => result = response);
+      if (!mounted) return;
+      setState(() {
+        result = response;
+        runCount += 1;
+      });
+      if (rerun) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Model run #$runCount complete · result updated'),
+            backgroundColor: const Color(0xFF1B4B51),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } catch (failure) {
-      if (mounted) setState(() => error = failure.toString());
+      if (!mounted) return;
+      if (rerun) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Model run failed: $failure'),
+            backgroundColor: const Color(0xFF5A382D),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        setState(() => error = failure.toString());
+      }
     } finally {
       if (mounted) setState(() => running = false);
     }
@@ -954,7 +980,7 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
             ),
             const SizedBox(height: 20),
             if (!running && result == null && error == null) readyCard(),
-            if (running) runningCard(),
+            if (running && result == null) runningCard(),
             if (error != null)
               AppCard(
                 child: Column(
@@ -1182,7 +1208,9 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
                   const SizedBox(width: 7),
                   Text(
                     output['source'] == 'on_device_model_inference'
-                        ? 'MODEL RUN COMPLETE'
+                        ? runCount == 1
+                              ? 'MODEL RUN COMPLETE'
+                              : 'MODEL RUN #$runCount COMPLETE'
                         : 'API RUN COMPLETE',
                     style: const TextStyle(
                       color: mint,
@@ -1369,11 +1397,17 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
         width: double.infinity,
         height: 52,
         child: OutlinedButton.icon(
-          onPressed: runModel,
-          icon: const Icon(Icons.refresh_rounded),
-          label: const Text(
-            'Run model again',
-            style: TextStyle(fontWeight: FontWeight.w700),
+          onPressed: running ? null : runModel,
+          icon: running
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: mint),
+                )
+              : const Icon(Icons.refresh_rounded),
+          label: Text(
+            running ? 'Running model again…' : 'Run model again',
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           style: OutlinedButton.styleFrom(
             foregroundColor: mint,
@@ -1382,6 +1416,13 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
               borderRadius: BorderRadius.circular(15),
             ),
           ),
+        ),
+      ),
+      const SizedBox(height: 9),
+      const Center(
+        child: Text(
+          'Same test row + same model = same prediction',
+          style: TextStyle(color: muted, fontSize: 11),
         ),
       ),
     ];
