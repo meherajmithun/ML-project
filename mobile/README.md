@@ -5,3 +5,5 @@ This Flutter dashboard fetches saved PM2.5 test results over HTTPS from the publ
 From this directory, run `flutter pub get` and `flutter build apk --release`. Install `build/app/outputs/flutter-apk/app-release.apk` on an Android phone.
 
 The app displays historical 2024 model evaluation results, not live sensor readings or a current forecast. The default response URL is in `lib/main.dart`; `--dart-define=API_BASE_URL=...` can point to a local API for development.
+
+The Android launcher artwork is generated from `tool/generate_app_icon.swift`. Run `tool/regenerate_android_icons.sh` on a Mac to rebuild all launcher density assets.
