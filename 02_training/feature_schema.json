@@ -1,0 +1,212 @@
+{
+  "features": [
+    "Location",
+    "SO2",
+    "NO",
+    "NO2",
+    "NOX",
+    "CO",
+    "O3",
+    "PM10",
+    "WS",
+    "Temp",
+    "RH",
+    "BP",
+    "SR",
+    "SO2_missing",
+    "NO_missing",
+    "NO2_missing",
+    "NOX_missing",
+    "CO_missing",
+    "O3_missing",
+    "PM10_missing",
+    "WS_missing",
+    "Temp_missing",
+    "RH_missing",
+    "BP_missing",
+    "SR_missing",
+    "WD_missing",
+    "WD_sin",
+    "WD_cos",
+    "PM25_current",
+    "PM25_lag_1",
+    "PM25_lag_3",
+    "PM25_lag_6",
+    "PM25_lag_12",
+    "PM25_lag_24",
+    "PM25_lag_48",
+    "PM25_lag_72",
+    "PM25_lag_96",
+    "PM25_lag_168",
+    "PM25_mean_3",
+    "PM25_std_3",
+    "PM25_mean_6",
+    "PM25_std_6",
+    "PM25_mean_12",
+    "PM25_std_12",
+    "PM25_mean_24",
+    "PM25_std_24",
+    "PM25_mean_48",
+    "PM25_std_48",
+    "PM25_mean_72",
+    "PM25_std_72",
+    "PM25_mean_168",
+    "PM25_std_168",
+    "PM25_change_1",
+    "PM25_change_6",
+    "PM25_change_24",
+    "PM25_change_48",
+    "PM25_count_24",
+    "PM25_max_24",
+    "PM25_count_72",
+    "PM25_max_72",
+    "PM25_count_168",
+    "PM25_max_168",
+    "Temp_mean_6",
+    "Temp_mean_24",
+    "Temp_mean_72",
+    "RH_mean_6",
+    "RH_mean_24",
+    "RH_mean_72",
+    "WS_mean_6",
+    "WS_mean_24",
+    "WS_mean_72",
+    "BP_mean_6",
+    "BP_mean_24",
+    "BP_mean_72",
+    "PM10_lag_1",
+    "PM10_lag_6",
+    "PM10_lag_24",
+    "NO2_lag_1",
+    "NO2_lag_6",
+    "NO2_lag_24",
+    "NOX_lag_1",
+    "NOX_lag_6",
+    "NOX_lag_24",
+    "CO_lag_1",
+    "CO_lag_6",
+    "CO_lag_24",
+    "SO2_lag_1",
+    "SO2_lag_6",
+    "SO2_lag_24",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos",
+    "weekday_sin",
+    "weekday_cos"
+  ],
+  "raw_numeric_columns": [
+    "SO2",
+    "NO",
+    "NO2",
+    "NOX",
+    "CO",
+    "O3",
+    "PM2.5",
+    "PM10",
+    "WS",
+    "WD",
+    "Temp",
+    "RH",
+    "BP",
+    "SR",
+    "Rain",
+    "VWS"
+  ],
+  "stations": [
+    "BARC",
+    "Barishal",
+    "CDA",
+    "Cumilla",
+    "Darussalam",
+    "DoE",
+    "Gazipur",
+    "Khulna",
+    "Mymensing",
+    "Narayanganj",
+    "Narsingdi",
+    "Rajshahi",
+    "Rangpur",
+    "Savar",
+    "Sylhet",
+    "TV Sation"
+  ],
+  "horizons": [
+    1,
+    6,
+    24
+  ],
+  "minimum_recommended_history_hours": 175,
+  "policy": "retain_985",
+  "confirmed_sentinels": {},
+  "train_end": "2024-09-13 05:00:00",
+  "selection_end": "2024-10-19 19:00:00",
+  "test_start": "2024-11-07 02:00:00",
+  "source": "/kaggle/input/datasets/meherajhossainmithun/cams-bd-2024/2024-Air.csv",
+  "split": "70% train / 15% validation / 15% test",
+  "validation_detail": "10% selection / 5% calibration",
+  "target_unit": "ug/m3",
+  "raw_unit_labels": {
+    "SO2": [
+      "ppb",
+      "ug/m3"
+    ],
+    "NO": [
+      "_",
+      "ppb",
+      "ug/m3"
+    ],
+    "NO2": [
+      "ppb",
+      "ug/m3"
+    ],
+    "NOX": [
+      "ppb",
+      "ug/m3"
+    ],
+    "CO": [
+      "ppb",
+      "ppm"
+    ],
+    "O3": [
+      "ppb"
+    ],
+    "PM2.5": [
+      "ug/m3"
+    ],
+    "PM10": [
+      "ug/m3"
+    ],
+    "WS": [
+      "m/s"
+    ],
+    "WD": [
+      "DEGREE----",
+      "degre-----",
+      "m/s-------"
+    ],
+    "Temp": [
+      "degreC"
+    ],
+    "RH": [
+      "%"
+    ],
+    "BP": [
+      "HPa",
+      "hPa",
+      "mBar"
+    ],
+    "SR": [
+      "W/m2"
+    ],
+    "Rain": [
+      "m m",
+      "mm"
+    ],
+    "VWS": [
+      "m/s"
+    ]
+  },
+  "timestamp_note": "Use the same local clock convention as raw data; timezone not inferred."
+}
