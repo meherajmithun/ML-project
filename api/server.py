@@ -26,6 +26,10 @@ INPUT_COLUMNS = {
     "O₃": "O3",
     "Pressure": "BP",
 }
+FEATURE_COLUMNS = [
+    name for name in json.loads((EVALUATION / "feature_schema.json").read_text())["features"]
+    if name != "Location"
+]
 
 
 def optional_number(value):
@@ -73,6 +77,7 @@ def load_results():
                         label: optional_number(row[column])
                         for label, column in INPUT_COLUMNS.items()
                     },
+                    "feature_values": [optional_number(row[column]) for column in FEATURE_COLUMNS],
                 })
     for rows in series.values():
         rows.sort(key=lambda row: row["observed_at"])
@@ -83,13 +88,14 @@ def dashboard_payload(station, horizon, models, interval_metrics, series):
     rows = series.get((station, horizon))
     if not rows:
         return None
+    summary = lambda row: {key: value for key, value in row.items() if key != "feature_values"}
     return {
         "source": "saved_test_evaluation",
         "station": station,
         "horizon_hours": horizon,
         "unit": "µg/m³",
-        "latest": rows[-1],
-        "series": rows[-36:],
+        "latest": summary(rows[-1]),
+        "series": [summary(row) for row in rows[-36:]],
         "test_row_count": len(rows),
         "page_size": PAGE_SIZE,
         "page_count": math.ceil(len(rows) / PAGE_SIZE),

@@ -70,6 +70,7 @@ class DashboardApiTest(unittest.TestCase):
         self.assertEqual(len({row["observed_at"] for row in rows}), len(rows))
         self.assertEqual(rows[0]["predicted"], dashboard["latest"]["predicted"])
         self.assertIsNotNone(rows[0]["inputs"]["PM2.5 now"])
+        self.assertEqual(len(rows[0]["feature_values"]), 94)
 
     def test_static_pages_cover_every_test_row(self):
         root = Path(__file__).resolve().parents[1] / "public_api/api/v1"

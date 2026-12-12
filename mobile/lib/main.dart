@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'model_runtime.dart';
+
 const ink = Color(0xFF0A1828);
 const panel = Color(0xFF14283B);
 const line = Color(0xFF294156);
@@ -14,14 +16,81 @@ const apiUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'https://raw.githubusercontent.com/meherajmithun/ML-project/main/public_api',
 );
-const dataRevision = '3';
+const dataRevision = '4';
+const modelApiUrl = String.fromEnvironment('MODEL_API_BASE_URL');
 typedef JsonLoader = Future<Map<String, dynamic>> Function(String path);
+typedef PredictionRunner = Future<Map<String, dynamic>> Function(
+  String station,
+  int horizon,
+  Map<String, dynamic> row,
+);
+
+final Map<int, PortableModel> _portableModels = {};
+
+Future<PortableModel> _loadPortableModel(int horizon) async {
+  final cached = _portableModels[horizon];
+  if (cached != null) return cached;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final request = await client.getUrl(
+      Uri.parse('$apiUrl/models/$horizon.json?v=$dataRevision'),
+    );
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw const HttpException('Could not load the trained model.');
+    }
+    final body = await utf8.decoder.bind(response).join();
+    final model = PortableModel(jsonDecode(body) as Map<String, dynamic>);
+    _portableModels[horizon] = model;
+    return model;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<Map<String, dynamic>> requestPrediction(
+  String station,
+  int horizon,
+  Map<String, dynamic> row,
+) async {
+  if (modelApiUrl.isEmpty) {
+    final model = await _loadPortableModel(horizon);
+    return model.predict(station: station, row: row);
+  }
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  try {
+    final request = await client.postUrl(
+      Uri.parse('$modelApiUrl/api/v1/predict'),
+    );
+    request.headers.contentType = ContentType.json;
+    request.add(
+      utf8.encode(
+        jsonEncode({
+          'dataset': 'cams_bd_test',
+          'station': station,
+          'horizon_hours': horizon,
+          'observed_at': row['observed_at'],
+        }),
+      ),
+    );
+    final response = await request.close().timeout(const Duration(seconds: 90));
+    final body = await utf8.decoder.bind(response).join();
+    final result = jsonDecode(body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw HttpException(result['error']?.toString() ?? 'Model API error');
+    }
+    return result;
+  } finally {
+    client.close(force: true);
+  }
+}
 
 void main() => runApp(const AirStudyApp());
 
 class AirStudyApp extends StatelessWidget {
-  const AirStudyApp({super.key, this.fetchJson});
+  const AirStudyApp({super.key, this.fetchJson, this.runPrediction});
   final JsonLoader? fetchJson;
+  final PredictionRunner? runPrediction;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Air Study',
@@ -35,13 +104,14 @@ class AirStudyApp extends StatelessWidget {
         surface: panel,
       ),
     ),
-    home: DashboardPage(fetchJson: fetchJson),
+    home: DashboardPage(fetchJson: fetchJson, runPrediction: runPrediction),
   );
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, this.fetchJson});
+  const DashboardPage({super.key, this.fetchJson, this.runPrediction});
   final JsonLoader? fetchJson;
+  final PredictionRunner? runPrediction;
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
@@ -181,6 +251,51 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  void showDatasetSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: panel,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Select dataset',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 7),
+              const Text(
+                'Choose a dataset compatible with the trained PM2.5 models.',
+                style: TextStyle(color: muted),
+              ),
+              const SizedBox(height: 19),
+              ListTile(
+                onTap: () => Navigator.pop(sheetContext),
+                tileColor: ink,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                leading: const Icon(Icons.dataset_rounded, color: mint),
+                title: const Text('CAMS-BD held-out test'),
+                subtitle: const Text('Built-in 2024 test rows · selected'),
+                trailing: const Icon(Icons.check_circle_rounded, color: mint),
+              ),
+              const SizedBox(height: 13),
+              const Text(
+                'This is the dataset used to evaluate the saved models. Other project datasets need their own trained model before they can be tested here.',
+                style: TextStyle(color: muted, fontSize: 12, height: 1.5),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     bottomNavigationBar: NavigationBar(
@@ -245,6 +360,37 @@ class _DashboardPageState extends State<DashboardPage> {
               ],
             ),
             const SizedBox(height: 28),
+            const SectionLabel('DATASET'),
+            const SizedBox(height: 9),
+            Material(
+              color: panel,
+              borderRadius: BorderRadius.circular(15),
+              child: InkWell(
+                onTap: showDatasetSheet,
+                borderRadius: BorderRadius.circular(15),
+                child: Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: line),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.dataset_rounded, color: mint),
+                      SizedBox(width: 11),
+                      Expanded(
+                        child: Text(
+                          'CAMS-BD held-out test',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Icon(Icons.expand_more_rounded, color: muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 21),
             const SectionLabel('MONITORING STATION'),
             const SizedBox(height: 9),
             Container(
@@ -368,7 +514,7 @@ class _DashboardPageState extends State<DashboardPage> {
               FilledButton.icon(
                 onPressed: () => selectTab(1),
                 icon: const Icon(Icons.table_rows_rounded),
-                label: const Text('Browse test data'),
+                label: const Text('Select a row to test'),
                 style: FilledButton.styleFrom(
                   backgroundColor: mint,
                   foregroundColor: ink,
@@ -401,7 +547,7 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       const SizedBox(height: 7),
       const Text(
-        'Tap any row to compare its saved model prediction with the actual PM2.5 value.',
+        'Tap any row to run the trained model and compare its prediction with the recorded PM2.5 value.',
         style: TextStyle(color: muted, height: 1.4),
       ),
       const SizedBox(height: 17),
@@ -464,7 +610,7 @@ class _DashboardPageState extends State<DashboardPage> {
         paginationControls(),
         const SizedBox(height: 16),
         const Text(
-          'Predictions were saved during model evaluation on the held-out test split.',
+          'The model runs when you open a row. Actual values come from the held-out test split.',
           style: TextStyle(color: muted, fontSize: 12),
         ),
       ],
@@ -514,6 +660,7 @@ class _DashboardPageState extends State<DashboardPage> {
               station: station,
               horizon: horizon,
               model: data!['model'] as Map<String, dynamic>,
+              runPrediction: widget.runPrediction,
             ),
           ),
         ),
@@ -582,7 +729,7 @@ class _DashboardPageState extends State<DashboardPage> {
               const Icon(Icons.history_rounded, size: 17, color: mint),
               const SizedBox(width: 7),
               const Text(
-                'LATEST TEST SAMPLE',
+                'SAVED TEST SAMPLE',
                 style: TextStyle(
                   color: mint,
                   fontSize: 11,
@@ -735,7 +882,7 @@ class _DashboardPageState extends State<DashboardPage> {
 String formatNumber(Object? value) =>
     value is num ? value.toStringAsFixed(1) : 'Missing';
 
-class TestRowDetailPage extends StatelessWidget {
+class TestRowDetailPage extends StatefulWidget {
   const TestRowDetailPage({
     super.key,
     required this.row,
@@ -743,6 +890,7 @@ class TestRowDetailPage extends StatelessWidget {
     required this.station,
     required this.horizon,
     required this.model,
+    this.runPrediction,
   });
 
   final Map<String, dynamic> row;
@@ -750,134 +898,135 @@ class TestRowDetailPage extends StatelessWidget {
   final String station;
   final int horizon;
   final Map<String, dynamic> model;
+  final PredictionRunner? runPrediction;
+
+  @override
+  State<TestRowDetailPage> createState() => _TestRowDetailPageState();
+}
+
+class _TestRowDetailPageState extends State<TestRowDetailPage> {
+  Map<String, dynamic>? result;
+  String? error;
+  bool running = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(runModel);
+  }
+
+  Future<void> runModel() async {
+    setState(() {
+      running = true;
+      error = null;
+      result = null;
+    });
+    try {
+      final response = await (widget.runPrediction ?? requestPrediction)(
+        widget.station,
+        widget.horizon,
+        widget.row,
+      );
+      if (mounted) setState(() => result = response);
+    } catch (failure) {
+      if (mounted) setState(() => error = failure.toString());
+    } finally {
+      if (mounted) setState(() => running = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final predicted = (row['predicted'] as num).toDouble();
-    final actual = (row['actual'] as num).toDouble();
-    final lower = (row['lower'] as num).toDouble();
-    final upper = (row['upper'] as num).toDouble();
-    final error = (predicted - actual).abs();
-    final covered = actual >= lower && actual <= upper;
-    final scale = math.max(1.0, math.max(predicted, actual) * 1.08);
-    final inputs = row['inputs'] as Map<String, dynamic>;
+    final inputs = widget.row['inputs'] as Map<String, dynamic>;
     return Scaffold(
-      appBar: AppBar(backgroundColor: ink, title: Text('Test row #$number')),
+      appBar: AppBar(
+        backgroundColor: ink,
+        title: Text('Test row #${widget.number}'),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
           children: [
-            const SectionLabel('HELD-OUT MODEL RESULT'),
+            const SectionLabel('CAMS-BD · HELD-OUT TEST DATASET'),
             const SizedBox(height: 8),
             Text(
-              '$station · ${horizon}h forecast',
+              '${widget.station} · ${widget.horizon}h forecast',
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
             Text(
-              'Input time ${row['observed_at']}\nTarget time ${row['target_at']}',
+              'Input time ${widget.row['observed_at']}\nTarget time ${widget.row['target_at']}',
               style: const TextStyle(color: muted, height: 1.5),
             ),
             const SizedBox(height: 20),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SectionLabel('PREDICTED VS ACTUAL PM2.5'),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SmallValue(
-                          'PREDICTED',
-                          predicted.toStringAsFixed(1),
-                          mint,
+            if (running)
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: mint,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: SmallValue(
-                          'ACTUAL',
-                          actual.toStringAsFixed(1),
-                          gold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'µg/m³',
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Prediction',
-                    style: TextStyle(color: mint, fontSize: 12),
-                  ),
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(
-                    value: (predicted / scale).clamp(0, 1),
-                    minHeight: 11,
-                    backgroundColor: line,
-                    color: mint,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  const SizedBox(height: 13),
-                  const Text(
-                    'Actual',
-                    style: TextStyle(color: gold, fontSize: 12),
-                  ),
-                  const SizedBox(height: 6),
-                  LinearProgressIndicator(
-                    value: (actual / scale).clamp(0, 1),
-                    minHeight: 11,
-                    backgroundColor: line,
-                    color: gold,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SmallValue(
-                          'ABSOLUTE ERROR',
-                          error.toStringAsFixed(1),
-                          Colors.white,
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SectionLabel('ACTUAL IN RANGE'),
-                            const SizedBox(height: 7),
-                            Text(
-                              covered ? 'Yes' : 'No',
-                              style: TextStyle(
-                                color: covered ? mint : gold,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Running the trained model…',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-                  Text(
-                    'Prediction interval: ${lower.toStringAsFixed(1)}–${upper.toStringAsFixed(1)} µg/m³',
-                    style: const TextStyle(color: muted),
-                  ),
-                ],
+                      ],
+                    ),
+                    const SizedBox(height: 13),
+                    Text(
+                      'Using this test row’s prepared features. Recorded actual PM2.5: ${formatNumber(widget.row['actual'])} µg/m³.',
+                      style: const TextStyle(color: muted, height: 1.5),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            if (error != null)
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, color: gold, size: 29),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Prediction could not run',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      error!,
+                      style: const TextStyle(color: muted, height: 1.4),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: runModel,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Try model again'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: mint,
+                        foregroundColor: ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (result != null) ...resultContent(result!),
             const SizedBox(height: 22),
             const SectionLabel('INPUT MEASUREMENTS'),
             const SizedBox(height: 7),
@@ -914,14 +1063,144 @@ class TestRowDetailPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 17),
-            Text(
-              'Model: ${model['name']} · Saved held-out test prediction. Selecting a row does not retrain the model or make a live forecast.',
-              style: const TextStyle(color: muted, fontSize: 12, height: 1.5),
+            const Text(
+              'The model runs when you open this row. The actual value is the recorded held-out test target, not a current sensor reading.',
+              style: TextStyle(color: muted, fontSize: 12, height: 1.5),
             ),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> resultContent(Map<String, dynamic> output) {
+    final predicted = (output['predicted'] as num).toDouble();
+    final actual = (output['actual'] as num).toDouble();
+    final lower = (output['lower'] as num).toDouble();
+    final upper = (output['upper'] as num).toDouble();
+    final errorValue = (predicted - actual).abs();
+    final covered = actual >= lower && actual <= upper;
+    final scale = math.max(1.0, math.max(predicted, actual) * 1.08);
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: mint, size: 18),
+                const SizedBox(width: 7),
+                Text(
+                  output['source'] == 'on_device_model_inference'
+                      ? 'CALCULATED NOW ON THIS PHONE'
+                      : 'MODEL API RUN COMPLETE',
+                  style: const TextStyle(
+                    color: mint,
+                    fontSize: 11,
+                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const SectionLabel('PREDICTED VS ACTUAL PM2.5'),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: SmallValue(
+                    'PREDICTED',
+                    predicted.toStringAsFixed(1),
+                    mint,
+                  ),
+                ),
+                Expanded(
+                  child: SmallValue('ACTUAL', actual.toStringAsFixed(1), gold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            const Text('µg/m³', style: TextStyle(color: muted, fontSize: 12)),
+            const SizedBox(height: 20),
+            const Text(
+              'Prediction',
+              style: TextStyle(color: mint, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: (predicted / scale).clamp(0, 1),
+              minHeight: 11,
+              backgroundColor: line,
+              color: mint,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            const SizedBox(height: 13),
+            const Text('Actual', style: TextStyle(color: gold, fontSize: 12)),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: (actual / scale).clamp(0, 1),
+              minHeight: 11,
+              backgroundColor: line,
+              color: gold,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: SmallValue(
+                    'ABSOLUTE ERROR',
+                    errorValue.toStringAsFixed(1),
+                    Colors.white,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionLabel('ACTUAL IN RANGE'),
+                      const SizedBox(height: 7),
+                      Text(
+                        covered ? 'Yes' : 'No',
+                        style: TextStyle(
+                          color: covered ? mint : gold,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 15),
+            Text(
+              'Prediction interval: ${lower.toStringAsFixed(1)}–${upper.toStringAsFixed(1)} µg/m³',
+              style: const TextStyle(color: muted),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Model: ${output['model']} · ${output['inference_ms']} ms calculation',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 13),
+      OutlinedButton.icon(
+        onPressed: runModel,
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Run model again'),
+      ),
+    ];
   }
 }
 

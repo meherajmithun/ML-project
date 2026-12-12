@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:air_quality_dashboard/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,8 @@ void main() {
   testWidgets('dashboard shows station and horizon controls', (tester) async {
     await tester.pumpWidget(const AirStudyApp());
     expect(find.text('Forecast\nresults'), findsOneWidget);
+    expect(find.text('DATASET'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('FORECAST HORIZON'), 220);
     expect(find.text('MONITORING STATION'), findsOneWidget);
     expect(find.text('FORECAST HORIZON'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
@@ -14,9 +18,10 @@ void main() {
     expect(find.text('Test data'), findsOneWidget);
   });
 
-  testWidgets('test row detail compares saved prediction and actual value', (
+  testWidgets('test row detail displays a fresh model prediction', (
     tester,
   ) async {
+    final firstRun = Completer<Map<String, dynamic>>();
     await tester.pumpWidget(
       MaterialApp(
         home: TestRowDetailPage(
@@ -33,14 +38,30 @@ void main() {
           station: 'BARC',
           horizon: 1,
           model: const {'name': 'HistGradientBoosting'},
+          runPrediction: (station, horizon, row) => firstRun.future,
         ),
       ),
     );
+    await tester.pump();
+    expect(find.text('Running the trained model…'), findsOneWidget);
+    expect(find.text('42.0'), findsNothing);
+    firstRun.complete({
+      'source': 'on_device_model_inference',
+      'predicted': 44.2,
+      'actual': 40.0,
+      'lower': 35.0,
+      'upper': 48.0,
+      'model': 'HistGradientBoosting',
+      'inference_ms': 12,
+    });
+    await tester.pumpAndSettle();
     expect(find.text('Test row #7'), findsOneWidget);
-    expect(find.text('42.0'), findsOneWidget);
+    expect(find.text('44.2'), findsOneWidget);
+    expect(find.text('42.0'), findsNothing);
     expect(find.text('40.0'), findsOneWidget);
-    expect(find.text('2.0'), findsOneWidget);
+    expect(find.text('4.2'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('CALCULATED NOW ON THIS PHONE'), findsOneWidget);
   });
 
   testWidgets('faculty can page through rows and open a prediction', (
@@ -98,17 +119,37 @@ void main() {
       throw StateError('Unexpected request: $path');
     }
 
-    await tester.pumpWidget(AirStudyApp(fetchJson: fetch));
+    await tester.pumpWidget(
+      AirStudyApp(
+        fetchJson: fetch,
+        runPrediction: (station, horizon, observedAt) async => {
+          'predicted': 47.0,
+          'actual': 44.0,
+          'lower': 35.0,
+          'upper': 49.0,
+          'model': 'HistGradientBoosting',
+          'inference_ms': 9,
+        },
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Test data'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Page 1 of 2 · newest first'), 250);
+    await tester.scrollUntilVisible(
+      find.text('Page 1 of 2 · newest first'),
+      250,
+    );
     expect(find.text('Page 1 of 2 · newest first'), findsOneWidget);
     await tester.tap(find.text('Next 100').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Page 2 of 2 · newest first'), 250);
+    await tester.scrollUntilVisible(
+      find.text('Page 2 of 2 · newest first'),
+      250,
+    );
     expect(find.text('Page 2 of 2 · newest first'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('#101'), 250);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -220));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('#101'));
     await tester.pumpAndSettle();
     expect(find.text('Test row #101'), findsOneWidget);

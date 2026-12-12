@@ -9,14 +9,15 @@ Notebook source was adapted from the executed notebook6e45ac23e0.ipynb. Old outp
 
 ## Mobile results dashboard
 
-The mobile app reads public JSON responses in `public_api/` over HTTPS from this GitHub repository. It works on Wi-Fi or mobile data without a local server. The responses contain saved 2024 test predictions and metrics from `03_evaluation/`; they are historical evaluation data, not current air quality or live forecasts. After changing the evaluation files, regenerate and push the responses:
+The mobile app reads public JSON responses in `public_api/` over HTTPS from this GitHub repository. It works on Wi-Fi or mobile data without a local server. The responses contain historical 2024 held-out test rows and evaluation metrics from `03_evaluation/`; they are not current air quality readings. After changing the evaluation files or model artifacts, regenerate and push the responses:
 
 ```bash
 python3 -m api.export_static
+python3 -m api.export_portable_models
 git add public_api && git commit -m "Update dashboard results" && git push
 ```
 
-The JSON routes are `/api/v1/stations.json`, `/api/v1/dashboard/<station>/<horizon>.json`, and `/api/v1/rows/<station>/<horizon>/<page>.json`, where the horizon is `1`, `6`, or `24` and pages start at `1`. Each dashboard response contains the latest saved test sample, 36 recent samples, selected model test metrics, interval coverage, and the held-out test row count. The Test data tab loads 100 rows per page and lets a faculty member tap a row to see its saved prediction against the actual value and selected input measurements; no manual feature entry is needed.
+The JSON routes are `/api/v1/stations.json`, `/api/v1/dashboard/<station>/<horizon>.json`, `/api/v1/rows/<station>/<horizon>/<page>.json`, and `/models/<horizon>.json`, where the horizon is `1`, `6`, or `24` and pages start at `1`. Each dashboard response contains a saved test sample, 36 recent samples, selected model test metrics, interval coverage, and the held-out test row count. The Test data tab loads 100 rows per page. Tapping a row fetches its prepared features and the trained model through HTTPS, runs the model on the phone, then shows the fresh prediction, prediction interval, and recorded actual value. No manual feature entry is needed. The actual value is historical, not a live sensor reading.
 
 Build the Flutter Android app from `mobile/`:
 
