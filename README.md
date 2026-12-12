@@ -16,7 +16,7 @@ python3 -m api.export_static
 git add public_api && git commit -m "Update dashboard results" && git push
 ```
 
-The JSON routes are `/api/v1/stations.json` and `/api/v1/dashboard/<station>/<horizon>.json`, where the horizon is `1`, `6`, or `24`. Each dashboard response contains the latest saved test sample, 36 recent samples, selected model test metrics, and interval coverage.
+The JSON routes are `/api/v1/stations.json`, `/api/v1/dashboard/<station>/<horizon>.json`, and `/api/v1/rows/<station>/<horizon>/<page>.json`, where the horizon is `1`, `6`, or `24` and pages start at `1`. Each dashboard response contains the latest saved test sample, 36 recent samples, selected model test metrics, interval coverage, and the held-out test row count. The Test data tab loads 100 rows per page and lets a faculty member tap a row to see its saved prediction against the actual value and selected input measurements; no manual feature entry is needed.
 
 Build the Flutter Android app from `mobile/`:
 

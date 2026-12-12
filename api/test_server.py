@@ -54,6 +54,34 @@ class DashboardApiTest(unittest.TestCase):
         path = "/api/v1/dashboard/BARC/1.json"
         with (root / "dashboard/BARC/1.json").open() as file:
             self.assertEqual(json.load(file), self.get(path))
+        page_path = "/api/v1/rows/BARC/1/1.json"
+        with (root / "rows/BARC/1/1.json").open() as file:
+            self.assertEqual(json.load(file), self.get(page_path))
+
+    def test_all_held_out_rows_are_paged_without_duplicates(self):
+        dashboard = self.get("/api/v1/dashboard/BARC/1.json")
+        rows = []
+        for page in range(1, dashboard["page_count"] + 1):
+            payload = self.get(f"/api/v1/rows/BARC/1/{page}.json")
+            self.assertEqual(payload["page"], page)
+            self.assertLessEqual(len(payload["rows"]), 100)
+            rows.extend(payload["rows"])
+        self.assertEqual(len(rows), dashboard["test_row_count"])
+        self.assertEqual(len({row["observed_at"] for row in rows}), len(rows))
+        self.assertEqual(rows[0]["predicted"], dashboard["latest"]["predicted"])
+        self.assertIsNotNone(rows[0]["inputs"]["PM2.5 now"])
+
+    def test_static_pages_cover_every_test_row(self):
+        root = Path(__file__).resolve().parents[1] / "public_api/api/v1"
+        for (station, horizon), source_rows in Handler.series.items():
+            with (root / "dashboard" / station / f"{horizon}.json").open() as file:
+                dashboard = json.load(file)
+            count = 0
+            for page in range(1, dashboard["page_count"] + 1):
+                with (root / "rows" / station / str(horizon) / f"{page}.json").open() as file:
+                    payload = json.load(file)
+                count += len(payload["rows"])
+            self.assertEqual(count, len(source_rows), (station, horizon))
 
 
 if __name__ == "__main__":

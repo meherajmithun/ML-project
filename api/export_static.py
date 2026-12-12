@@ -1,9 +1,10 @@
 """Export saved dashboard responses as small public JSON files."""
 
 import json
+import shutil
 from pathlib import Path
 
-from api.server import HORIZONS, dashboard_payload, load_results
+from api.server import HORIZONS, dashboard_payload, load_results, rows_payload
 
 
 def main():
@@ -15,6 +16,9 @@ def main():
         json.dumps({"stations": stations, "horizons": HORIZONS}, ensure_ascii=False),
         encoding="utf-8",
     )
+    rows_root = root / "rows"
+    if rows_root.exists():
+        shutil.rmtree(rows_root)
     for station in stations:
         folder = root / "dashboard" / station
         folder.mkdir(parents=True, exist_ok=True)
@@ -24,6 +28,14 @@ def main():
                 (folder / f"{horizon}.json").write_text(
                     json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding="utf-8"
                 )
+                pages = rows_root / station / str(horizon)
+                pages.mkdir(parents=True, exist_ok=True)
+                for page in range(1, payload["page_count"] + 1):
+                    page_payload = rows_payload(station, horizon, page, series)
+                    (pages / f"{page}.json").write_text(
+                        json.dumps(page_payload, ensure_ascii=False, allow_nan=False),
+                        encoding="utf-8",
+                    )
     print(f"Exported {len(stations)} stations and {len(series)} dashboard responses to {root}")
 
 

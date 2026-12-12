@@ -7,11 +7,32 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 import argparse
 import json
+import math
 
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALUATION = ROOT / "03_evaluation"
 HORIZONS = (1, 6, 24)
+PAGE_SIZE = 100
+INPUT_COLUMNS = {
+    "PM2.5 now": "PM25_current",
+    "PM10": "PM10",
+    "Temperature": "Temp",
+    "Humidity": "RH",
+    "Wind speed": "WS",
+    "SO₂": "SO2",
+    "NO₂": "NO2",
+    "CO": "CO",
+    "O₃": "O3",
+    "Pressure": "BP",
+}
+
+
+def optional_number(value):
+    if not value:
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def load_results():
@@ -48,6 +69,10 @@ def load_results():
                     "predicted": float(row["prediction"]),
                     "lower": float(row["lower"]),
                     "upper": float(row["upper"]),
+                    "inputs": {
+                        label: optional_number(row[column])
+                        for label, column in INPUT_COLUMNS.items()
+                    },
                 })
     for rows in series.values():
         rows.sort(key=lambda row: row["observed_at"])
@@ -65,9 +90,33 @@ def dashboard_payload(station, horizon, models, interval_metrics, series):
         "unit": "µg/m³",
         "latest": rows[-1],
         "series": rows[-36:],
+        "test_row_count": len(rows),
+        "page_size": PAGE_SIZE,
+        "page_count": math.ceil(len(rows) / PAGE_SIZE),
         "model": models[horizon],
         "interval": interval_metrics[horizon],
         "note": "Historical test results, not a live air-quality reading or live forecast.",
+    }
+
+
+def rows_payload(station, horizon, page, series):
+    rows = series.get((station, horizon))
+    if rows is None or page < 1:
+        return None
+    total_pages = math.ceil(len(rows) / PAGE_SIZE)
+    if page > total_pages:
+        return None
+    start = (page - 1) * PAGE_SIZE
+    newest_first = rows[::-1]
+    return {
+        "source": "saved_test_evaluation",
+        "station": station,
+        "horizon_hours": horizon,
+        "page": page,
+        "page_size": PAGE_SIZE,
+        "page_count": total_pages,
+        "total": len(rows),
+        "rows": newest_first[start : start + PAGE_SIZE],
     }
 
 
@@ -92,6 +141,21 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/api/v1/stations", "/api/v1/stations.json"):
             stations = sorted({station for station, _ in self.series})
             return self.send_json(200, {"stations": stations, "horizons": HORIZONS})
+        if url.path.startswith("/api/v1/rows/") and url.path.endswith(".json"):
+            parts = url.path.removeprefix("/api/v1/rows/").removesuffix(".json").split("/")
+            if len(parts) != 3:
+                return self.send_json(404, {"error": "Endpoint not found"})
+            station = unquote(parts[0])
+            try:
+                horizon, page = int(parts[1]), int(parts[2])
+            except ValueError:
+                return self.send_json(400, {"error": "horizon and page must be numbers"})
+            if horizon not in HORIZONS:
+                return self.send_json(400, {"error": "horizon must be 1, 6, or 24"})
+            payload = rows_payload(station, horizon, page, self.series)
+            if payload is None:
+                return self.send_json(404, {"error": "No test rows for this station, horizon, and page"})
+            return self.send_json(200, payload)
         if url.path.startswith("/api/v1/dashboard/") and url.path.endswith(".json"):
             parts = url.path.removeprefix("/api/v1/dashboard/").removesuffix(".json").split("/")
             if len(parts) != 2:

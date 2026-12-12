@@ -14,11 +14,14 @@ const apiUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'https://raw.githubusercontent.com/meherajmithun/ML-project/main/public_api',
 );
+const dataRevision = '3';
+typedef JsonLoader = Future<Map<String, dynamic>> Function(String path);
 
 void main() => runApp(const AirStudyApp());
 
 class AirStudyApp extends StatelessWidget {
-  const AirStudyApp({super.key});
+  const AirStudyApp({super.key, this.fetchJson});
+  final JsonLoader? fetchJson;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Air Study',
@@ -32,23 +35,34 @@ class AirStudyApp extends StatelessWidget {
         surface: panel,
       ),
     ),
-    home: const DashboardPage(),
+    home: DashboardPage(fetchJson: fetchJson),
   );
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, this.fetchJson});
+  final JsonLoader? fetchJson;
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
 class _DashboardPageState extends State<DashboardPage> {
+  final ScrollController scrollController = ScrollController();
   List<String> stations = [];
   String station = 'BARC';
   int horizon = 1;
   Map<String, dynamic>? data;
   String? error;
   bool loading = true;
+  int tab = 0;
+  int generation = 0;
+  List<Map<String, dynamic>> testRows = [];
+  int rowPage = 0;
+  int rowPageCount = 0;
+  int rowCount = 0;
+  int pendingPage = 1;
+  bool pageLoading = false;
+  String? rowsError;
 
   @override
   void initState() {
@@ -56,10 +70,22 @@ class _DashboardPageState extends State<DashboardPage> {
     load();
   }
 
+  @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
+
   Future<Map<String, dynamic>> get(String path) async {
+    if (widget.fetchJson != null) return widget.fetchJson!(path);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final request = await client.getUrl(Uri.parse('$apiUrl$path'));
+      final uri = Uri.parse('$apiUrl$path');
+      final request = await client.getUrl(
+        uri.replace(
+          queryParameters: {...uri.queryParameters, 'v': dataRevision},
+        ),
+      );
       final response = await request.close().timeout(
         const Duration(seconds: 10),
       );
@@ -75,9 +101,17 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> load() async {
+    final request = ++generation;
     setState(() {
       loading = true;
       error = null;
+      data = null;
+      testRows = [];
+      rowPage = 0;
+      rowPageCount = 0;
+      rowCount = 0;
+      pageLoading = false;
+      rowsError = null;
     });
     try {
       if (stations.isEmpty) {
@@ -88,21 +122,91 @@ class _DashboardPageState extends State<DashboardPage> {
       final result = await get(
         '/api/v1/dashboard/${Uri.encodeComponent(station)}/$horizon.json',
       );
-      if (mounted) setState(() => data = result);
+      if (!mounted || request != generation) return;
+      setState(() => data = result);
+      if (tab == 1) await loadRows(1);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted && request == generation) {
+        setState(() => error = e.toString());
+      }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && request == generation) setState(() => loading = false);
+    }
+  }
+
+  Future<void> loadRows(int targetPage) async {
+    if (pageLoading || data == null) return;
+    final request = generation;
+    final requestedStation = station;
+    final requestedHorizon = horizon;
+    setState(() {
+      pageLoading = true;
+      rowsError = null;
+      pendingPage = targetPage;
+    });
+    try {
+      final response = await get(
+        '/api/v1/rows/${Uri.encodeComponent(requestedStation)}/$requestedHorizon/$targetPage.json',
+      );
+      if (!mounted || request != generation) return;
+      setState(() {
+        testRows = List<Map<String, dynamic>>.from(response['rows'] as List);
+        rowPage = response['page'] as int;
+        rowPageCount = response['page_count'] as int;
+        rowCount = response['total'] as int;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scrollController.hasClients) {
+          scrollController.jumpTo(0);
+        }
+      });
+    } catch (e) {
+      if (mounted && request == generation) {
+        setState(() => rowsError = e.toString());
+      }
+    } finally {
+      if (mounted && request == generation) setState(() => pageLoading = false);
+    }
+  }
+
+  void selectTab(int index) {
+    setState(() => tab = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients) {
+        scrollController.jumpTo(0);
+      }
+    });
+    if (index == 1 && data != null && testRows.isEmpty && !pageLoading) {
+      loadRows(1);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: tab,
+      onDestinationSelected: selectTab,
+      backgroundColor: panel,
+      indicatorColor: mint.withValues(alpha: 0.2),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.dashboard_outlined),
+          selectedIcon: Icon(Icons.dashboard_rounded),
+          label: 'Overview',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.table_rows_outlined),
+          selectedIcon: Icon(Icons.table_rows_rounded),
+          label: 'Test data',
+        ),
+      ],
+    ),
     body: SafeArea(
       child: RefreshIndicator(
         onRefresh: load,
         color: mint,
         child: ListView(
+          controller: scrollController,
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 36),
           children: [
             Row(
@@ -232,30 +336,240 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Start the API server, then check API_BASE_URL.\n$error',
+                      'Check your internet connection and try again.\n$error',
                       style: const TextStyle(color: muted),
                     ),
                     TextButton(onPressed: load, child: const Text('Try again')),
                   ],
                 ),
               )
-            else if (data != null) ...[
+            else if (data != null && tab == 0) ...[
+              AppCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.science_outlined, color: mint),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${data!['test_row_count']} held-out test rows for $station · ${horizon}h',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
               forecastCard(),
               const SizedBox(height: 18),
               chartCard(),
               const SizedBox(height: 18),
               metricsCard(),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: () => selectTab(1),
+                icon: const Icon(Icons.table_rows_rounded),
+                label: const Text('Browse test data'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: mint,
+                  foregroundColor: ink,
+                  padding: const EdgeInsets.symmetric(vertical: 17),
+                ),
+              ),
               const SizedBox(height: 22),
               const Text(
                 'These are saved 2024 test results. They are not live sensor readings or current forecasts.',
                 style: TextStyle(color: muted, fontSize: 12, height: 1.5),
               ),
-            ],
+            ] else if (data != null)
+              ...testDataContent(),
           ],
         ),
       ),
     ),
   );
+
+  List<Widget> testDataContent() {
+    final total = rowCount == 0
+        ? (data!['test_row_count'] as int? ?? 0)
+        : rowCount;
+    return [
+      const SectionLabel('HELD-OUT TEST SET'),
+      const SizedBox(height: 8),
+      const Text(
+        'Choose a measured row',
+        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 7),
+      const Text(
+        'Tap any row to compare its saved model prediction with the actual PM2.5 value.',
+        style: TextStyle(color: muted, height: 1.4),
+      ),
+      const SizedBox(height: 17),
+      AppCard(
+        child: Row(
+          children: [
+            const Icon(Icons.dataset_outlined, color: mint),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '$total test rows · $station · ${horizon}h horizon',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (pageLoading)
+        const LinearProgressIndicator(color: mint, backgroundColor: line),
+      if (pageLoading) const SizedBox(height: 12),
+      if (rowsError != null) ...[
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Could not load test rows',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 7),
+              Text(rowsError!, style: const TextStyle(color: muted)),
+              TextButton(
+                onPressed: () => loadRows(pendingPage),
+                child: const Text('Try again'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+      ],
+      if (testRows.isEmpty && pageLoading)
+        const Padding(
+          padding: EdgeInsets.all(30),
+          child: Center(child: Text('Loading 100 test rows…')),
+        ),
+      if (testRows.isNotEmpty) ...[
+        Text(
+          'Page $rowPage of $rowPageCount · newest first',
+          style: const TextStyle(color: muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        paginationControls(),
+        const SizedBox(height: 12),
+        for (var index = 0; index < testRows.length; index++) ...[
+          testRowTile(testRows[index], (rowPage - 1) * 100 + index + 1),
+          const SizedBox(height: 9),
+        ],
+        const SizedBox(height: 8),
+        paginationControls(),
+        const SizedBox(height: 16),
+        const Text(
+          'Predictions were saved during model evaluation on the held-out test split.',
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+      ],
+    ];
+  }
+
+  Widget paginationControls() => Row(
+    children: [
+      Expanded(
+        child: OutlinedButton.icon(
+          onPressed: rowPage > 1 && !pageLoading
+              ? () => loadRows(rowPage - 1)
+              : null,
+          icon: const Icon(Icons.arrow_back_rounded, size: 17),
+          label: const Text('Previous'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: FilledButton.icon(
+          onPressed: rowPage < rowPageCount && !pageLoading
+              ? () => loadRows(rowPage + 1)
+              : null,
+          icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+          label: const Text('Next 100'),
+          style: FilledButton.styleFrom(
+            backgroundColor: mint,
+            foregroundColor: ink,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget testRowTile(Map<String, dynamic> row, int number) {
+    final inputs = row['inputs'] as Map<String, dynamic>;
+    return Material(
+      color: panel,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TestRowDetailPage(
+              row: row,
+              number: number,
+              station: station,
+              horizon: horizon,
+              model: data!['model'] as Map<String, dynamic>,
+            ),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            border: Border.all(color: line),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: mint.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '#$number',
+                  style: const TextStyle(
+                    color: mint,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (row['observed_at'] as String).substring(0, 16),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'PM2.5 now ${formatNumber(row['current'])}  ·  PM10 ${formatNumber(inputs['PM10'])}',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: mint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget forecastCard() {
     final latest = data!['latest'] as Map<String, dynamic>;
@@ -413,6 +727,199 @@ class _DashboardPageState extends State<DashboardPage> {
             style: const TextStyle(color: muted, fontSize: 12),
           ),
         ],
+      ),
+    );
+  }
+}
+
+String formatNumber(Object? value) =>
+    value is num ? value.toStringAsFixed(1) : 'Missing';
+
+class TestRowDetailPage extends StatelessWidget {
+  const TestRowDetailPage({
+    super.key,
+    required this.row,
+    required this.number,
+    required this.station,
+    required this.horizon,
+    required this.model,
+  });
+
+  final Map<String, dynamic> row;
+  final int number;
+  final String station;
+  final int horizon;
+  final Map<String, dynamic> model;
+
+  @override
+  Widget build(BuildContext context) {
+    final predicted = (row['predicted'] as num).toDouble();
+    final actual = (row['actual'] as num).toDouble();
+    final lower = (row['lower'] as num).toDouble();
+    final upper = (row['upper'] as num).toDouble();
+    final error = (predicted - actual).abs();
+    final covered = actual >= lower && actual <= upper;
+    final scale = math.max(1.0, math.max(predicted, actual) * 1.08);
+    final inputs = row['inputs'] as Map<String, dynamic>;
+    return Scaffold(
+      appBar: AppBar(backgroundColor: ink, title: Text('Test row #$number')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+          children: [
+            const SectionLabel('HELD-OUT MODEL RESULT'),
+            const SizedBox(height: 8),
+            Text(
+              '$station · ${horizon}h forecast',
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Input time ${row['observed_at']}\nTarget time ${row['target_at']}',
+              style: const TextStyle(color: muted, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionLabel('PREDICTED VS ACTUAL PM2.5'),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SmallValue(
+                          'PREDICTED',
+                          predicted.toStringAsFixed(1),
+                          mint,
+                        ),
+                      ),
+                      Expanded(
+                        child: SmallValue(
+                          'ACTUAL',
+                          actual.toStringAsFixed(1),
+                          gold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'µg/m³',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Prediction',
+                    style: TextStyle(color: mint, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  LinearProgressIndicator(
+                    value: (predicted / scale).clamp(0, 1),
+                    minHeight: 11,
+                    backgroundColor: line,
+                    color: mint,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  const SizedBox(height: 13),
+                  const Text(
+                    'Actual',
+                    style: TextStyle(color: gold, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  LinearProgressIndicator(
+                    value: (actual / scale).clamp(0, 1),
+                    minHeight: 11,
+                    backgroundColor: line,
+                    color: gold,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SmallValue(
+                          'ABSOLUTE ERROR',
+                          error.toStringAsFixed(1),
+                          Colors.white,
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SectionLabel('ACTUAL IN RANGE'),
+                            const SizedBox(height: 7),
+                            Text(
+                              covered ? 'Yes' : 'No',
+                              style: TextStyle(
+                                color: covered ? mint : gold,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    'Prediction interval: ${lower.toStringAsFixed(1)}–${upper.toStringAsFixed(1)} µg/m³',
+                    style: const TextStyle(color: muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            const SectionLabel('INPUT MEASUREMENTS'),
+            const SizedBox(height: 7),
+            const Text(
+              'Selected measurements from this preprocessed test row.',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                children: [
+                  for (final entry in inputs.entries) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.key,
+                            style: const TextStyle(color: muted),
+                          ),
+                        ),
+                        Text(
+                          formatNumber(entry.value),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    if (entry.key != inputs.keys.last) ...[
+                      const SizedBox(height: 11),
+                      Container(height: 1, color: line),
+                      const SizedBox(height: 11),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 17),
+            Text(
+              'Model: ${model['name']} · Saved held-out test prediction. Selecting a row does not retrain the model or make a live forecast.',
+              style: const TextStyle(color: muted, fontSize: 12, height: 1.5),
+            ),
+          ],
+        ),
       ),
     );
   }
