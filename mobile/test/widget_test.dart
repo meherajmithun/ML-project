@@ -39,7 +39,12 @@ void main() {
           number: 7,
           station: 'BARC',
           horizon: 1,
-          model: const {'name': 'HistGradientBoosting'},
+          model: const {
+            'name': 'HistGradientBoosting',
+            'r2': 0.87,
+            'mae': 24.0,
+            'rmse': 61.0,
+          },
           runPrediction: (station, horizon, row) {
             calls += 1;
             return calls == 1 ? firstRun.future : secondRun.future;
@@ -52,6 +57,7 @@ void main() {
     expect(find.text('Run model'), findsOneWidget);
     expect(find.text('40.0'), findsNothing);
     expect(find.text('42.0'), findsNothing);
+    expect(find.text('MODEL EVALUATION'), findsNothing);
     await tester.tap(find.text('Run model'));
     await tester.pump();
     expect(find.text('Running the trained model…'), findsOneWidget);
@@ -74,6 +80,13 @@ void main() {
     await tester.scrollUntilVisible(find.text('ABSOLUTE ERROR'), 220);
     expect(find.text('4.2'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('MODEL EVALUATION'), 220);
+    expect(find.text('R²'), findsOneWidget);
+    expect(find.text('0.87'), findsOneWidget);
+    expect(find.text('MAE'), findsOneWidget);
+    expect(find.text('24.0'), findsOneWidget);
+    expect(find.text('RMSE'), findsOneWidget);
+    expect(find.text('61.0'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Run model again'), 220);
     expect(find.text('Run model again'), findsOneWidget);
     await tester.tap(find.text('Run model again'));

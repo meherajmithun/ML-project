@@ -1393,6 +1393,62 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
         ),
       ),
       const SizedBox(height: 13),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: panel,
+          border: Border.all(color: line),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionLabel('MODEL EVALUATION'),
+            const SizedBox(height: 7),
+            Text(
+              'Held-out test set · ${widget.horizon}h forecast · all stations',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
+            const SizedBox(height: 17),
+            Row(
+              children: [
+                Expanded(
+                  child: evaluationValue(
+                    'R²',
+                    (widget.model['r2'] as num).toStringAsFixed(2),
+                    'score',
+                    mint,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: evaluationValue(
+                    'MAE',
+                    (widget.model['mae'] as num).toStringAsFixed(1),
+                    'µg/m³',
+                    gold,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: evaluationValue(
+                    'RMSE',
+                    (widget.model['rmse'] as num).toStringAsFixed(1),
+                    'µg/m³',
+                    const Color(0xFF9FC5FF),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 13),
+            const Text(
+              'These scores summarize the selected model across the test dataset. The absolute error above is for this row.',
+              style: TextStyle(color: muted, fontSize: 11, height: 1.4),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 13),
       SizedBox(
         width: double.infinity,
         height: 52,
@@ -1427,6 +1483,43 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
       ),
     ];
   }
+
+  Widget evaluationValue(
+    String label,
+    String value,
+    String unit,
+    Color accent,
+  ) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 12, 8, 11),
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: 0.08),
+      border: Border.all(color: accent.withValues(alpha: 0.20)),
+      borderRadius: BorderRadius.circular(13),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 7),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+          ),
+        ),
+        Text(unit, style: const TextStyle(color: muted, fontSize: 10)),
+      ],
+    ),
+  );
 
   Widget resultValue(
     String label,
