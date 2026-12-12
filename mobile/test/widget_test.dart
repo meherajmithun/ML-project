@@ -43,8 +43,14 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Running the trained model…'), findsOneWidget);
+    expect(find.text('Ready to predict'), findsOneWidget);
+    expect(find.text('Run model'), findsOneWidget);
+    expect(find.text('40.0'), findsNothing);
     expect(find.text('42.0'), findsNothing);
+    await tester.tap(find.text('Run model'));
+    await tester.pump();
+    expect(find.text('Running the trained model…'), findsOneWidget);
+    expect(find.text('40.0'), findsNothing);
     firstRun.complete({
       'source': 'on_device_model_inference',
       'predicted': 44.2,
@@ -56,12 +62,15 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('Test row #7'), findsOneWidget);
-    expect(find.text('44.2'), findsOneWidget);
+    expect(find.text('44.2'), findsWidgets);
     expect(find.text('42.0'), findsNothing);
-    expect(find.text('40.0'), findsOneWidget);
+    expect(find.text('40.0'), findsWidgets);
+    expect(find.text('MODEL RUN COMPLETE'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('ABSOLUTE ERROR'), 220);
     expect(find.text('4.2'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
-    expect(find.text('CALCULATED NOW ON THIS PHONE'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Run model again'), 220);
+    expect(find.text('Run model again'), findsOneWidget);
   });
 
   testWidgets('faculty can page through rows and open a prediction', (
@@ -153,7 +162,11 @@ void main() {
     await tester.tap(find.text('#101'));
     await tester.pumpAndSettle();
     expect(find.text('Test row #101'), findsOneWidget);
-    expect(find.text('47.0'), findsOneWidget);
-    expect(find.text('44.0'), findsOneWidget);
+    expect(find.text('47.0'), findsNothing);
+    expect(find.text('44.0'), findsNothing);
+    await tester.tap(find.text('Run model'));
+    await tester.pumpAndSettle();
+    expect(find.text('47.0'), findsWidgets);
+    expect(find.text('44.0'), findsWidgets);
   });
 }

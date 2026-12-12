@@ -907,13 +907,7 @@ class TestRowDetailPage extends StatefulWidget {
 class _TestRowDetailPageState extends State<TestRowDetailPage> {
   Map<String, dynamic>? result;
   String? error;
-  bool running = true;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(runModel);
-  }
+  bool running = false;
 
   Future<void> runModel() async {
     setState(() {
@@ -959,41 +953,8 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
               style: const TextStyle(color: muted, height: 1.5),
             ),
             const SizedBox(height: 20),
-            if (running)
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: mint,
-                          ),
-                        ),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Running the trained model…',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 13),
-                    Text(
-                      'Using this test row’s prepared features. Recorded actual PM2.5: ${formatNumber(widget.row['actual'])} µg/m³.',
-                      style: const TextStyle(color: muted, height: 1.5),
-                    ),
-                  ],
-                ),
-              ),
+            if (!running && result == null && error == null) readyCard(),
+            if (running) runningCard(),
             if (error != null)
               AppCard(
                 child: Column(
@@ -1064,7 +1025,7 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
             ),
             const SizedBox(height: 17),
             const Text(
-              'The model runs when you open this row. The actual value is the recorded held-out test target, not a current sensor reading.',
+              'The actual value is the recorded held-out test target, not a current sensor reading.',
               style: TextStyle(color: muted, fontSize: 12, height: 1.5),
             ),
           ],
@@ -1072,6 +1033,114 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
       ),
     );
   }
+
+  Widget readyCard() => Container(
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF1B4351), Color(0xFF122B3D), Color(0xFF14283B)],
+      ),
+      border: Border.all(color: mint.withValues(alpha: 0.36)),
+      borderRadius: BorderRadius.circular(24),
+      boxShadow: [
+        BoxShadow(
+          color: mint.withValues(alpha: 0.08),
+          blurRadius: 28,
+          offset: const Offset(0, 10),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            color: mint.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: const Icon(Icons.auto_graph_rounded, color: mint, size: 28),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Ready to predict',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Run the trained model on this row to reveal the PM2.5 forecast and compare it with the recorded result.',
+          style: TextStyle(color: muted, height: 1.5),
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: FilledButton.icon(
+            onPressed: runModel,
+            icon: const Icon(Icons.play_arrow_rounded, size: 25),
+            label: const Text(
+              'Run model',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: mint,
+              foregroundColor: ink,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget runningCard() => Container(
+    padding: const EdgeInsets.all(23),
+    decoration: BoxDecoration(
+      color: const Color(0xFF163543),
+      border: Border.all(color: mint.withValues(alpha: 0.5)),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            SizedBox(
+              width: 29,
+              height: 29,
+              child: CircularProgressIndicator(strokeWidth: 3, color: mint),
+            ),
+            SizedBox(width: 15),
+            Expanded(
+              child: Text(
+                'Running the trained model…',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Calculating a prediction from this row’s prepared measurements.',
+          style: TextStyle(color: muted, height: 1.5),
+        ),
+        const SizedBox(height: 20),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: const LinearProgressIndicator(
+            minHeight: 5,
+            color: mint,
+            backgroundColor: line,
+          ),
+        ),
+      ],
+    ),
+  );
 
   List<Widget> resultContent(Map<String, dynamic> output) {
     final predicted = (output['predicted'] as num).toDouble();
@@ -1081,66 +1150,140 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
     final errorValue = (predicted - actual).abs();
     final covered = actual >= lower && actual <= upper;
     final scale = math.max(1.0, math.max(predicted, actual) * 1.08);
+    final difference = predicted - actual;
     return [
-      AppCard(
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: panel,
+          border: Border.all(color: mint.withValues(alpha: 0.38)),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: mint.withValues(alpha: 0.06),
+              blurRadius: 25,
+              offset: const Offset(0, 9),
+            ),
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: mint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle_rounded, color: mint, size: 16),
+                  const SizedBox(width: 7),
+                  Text(
+                    output['source'] == 'on_device_model_inference'
+                        ? 'MODEL RUN COMPLETE'
+                        : 'API RUN COMPLETE',
+                    style: const TextStyle(
+                      color: mint,
+                      fontSize: 10,
+                      letterSpacing: 1,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 17),
+            const Text(
+              'PM2.5 comparison',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Fresh model output vs recorded test value',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+            const SizedBox(height: 19),
             Row(
               children: [
-                const Icon(Icons.check_circle_rounded, color: mint, size: 18),
-                const SizedBox(width: 7),
+                Expanded(
+                  child: resultValue(
+                    'PREDICTED',
+                    predicted,
+                    mint,
+                    const Color(0xFF1B4B51),
+                    Icons.auto_graph_rounded,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: resultValue(
+                    'ACTUAL',
+                    actual,
+                    gold,
+                    const Color(0xFF4B382C),
+                    Icons.science_outlined,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Prediction',
+                  style: TextStyle(
+                    color: mint,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(
-                  output['source'] == 'on_device_model_inference'
-                      ? 'CALCULATED NOW ON THIS PHONE'
-                      : 'MODEL API RUN COMPLETE',
+                  predicted.toStringAsFixed(1),
                   style: const TextStyle(
                     color: mint,
-                    fontSize: 11,
-                    letterSpacing: 1.4,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            const SectionLabel('PREDICTED VS ACTUAL PM2.5'),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: SmallValue(
-                    'PREDICTED',
-                    predicted.toStringAsFixed(1),
-                    mint,
-                  ),
-                ),
-                Expanded(
-                  child: SmallValue('ACTUAL', actual.toStringAsFixed(1), gold),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            const Text('µg/m³', style: TextStyle(color: muted, fontSize: 12)),
-            const SizedBox(height: 20),
-            const Text(
-              'Prediction',
-              style: TextStyle(color: mint, fontSize: 12),
-            ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 7),
             LinearProgressIndicator(
               value: (predicted / scale).clamp(0, 1),
-              minHeight: 11,
+              minHeight: 9,
               backgroundColor: line,
               color: mint,
               borderRadius: BorderRadius.circular(8),
             ),
-            const SizedBox(height: 13),
-            const Text('Actual', style: TextStyle(color: gold, fontSize: 12)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Actual',
+                  style: TextStyle(
+                    color: gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  actual.toStringAsFixed(1),
+                  style: const TextStyle(
+                    color: gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
             LinearProgressIndicator(
               value: (actual / scale).clamp(0, 1),
-              minHeight: 11,
+              minHeight: 9,
               backgroundColor: line,
               color: gold,
               borderRadius: BorderRadius.circular(8),
@@ -1153,13 +1296,28 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SectionLabel('RESULT INSIGHTS'),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
-                  child: SmallValue(
-                    'ABSOLUTE ERROR',
-                    errorValue.toStringAsFixed(1),
-                    Colors.white,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionLabel('ABSOLUTE ERROR'),
+                      const SizedBox(height: 7),
+                      Text(
+                        errorValue.toStringAsFixed(1),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Text(
+                        'µg/m³',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
@@ -1172,8 +1330,8 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
                         covered ? 'Yes' : 'No',
                         style: TextStyle(
                           color: covered ? mint : gold,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
@@ -1181,27 +1339,98 @@ class _TestRowDetailPageState extends State<TestRowDetailPage> {
                 ),
               ],
             ),
+            const SizedBox(height: 17),
+            Container(height: 1, color: line),
             const SizedBox(height: 15),
+            Text(
+              difference >= 0
+                  ? 'Prediction is ${difference.abs().toStringAsFixed(1)} µg/m³ above actual'
+                  : 'Prediction is ${difference.abs().toStringAsFixed(1)} µg/m³ below actual',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(
               'Prediction interval: ${lower.toStringAsFixed(1)}–${upper.toStringAsFixed(1)} µg/m³',
               style: const TextStyle(color: muted),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             Text(
-              'Model: ${output['model']} · ${output['inference_ms']} ms calculation',
+              'Model: ${output['model']} · ${output['inference_ms'] == 0 ? '<1' : output['inference_ms']} ms',
               style: const TextStyle(color: muted, fontSize: 12),
             ),
           ],
         ),
       ),
       const SizedBox(height: 13),
-      OutlinedButton.icon(
-        onPressed: runModel,
-        icon: const Icon(Icons.refresh_rounded),
-        label: const Text('Run model again'),
+      SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: OutlinedButton.icon(
+          onPressed: runModel,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text(
+            'Run model again',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: mint,
+            side: BorderSide(color: mint.withValues(alpha: 0.5)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+        ),
       ),
     ];
   }
+
+  Widget resultValue(
+    String label,
+    double value,
+    Color accent,
+    Color background,
+    IconData icon,
+  ) => Container(
+    padding: const EdgeInsets.fromLTRB(13, 13, 13, 15),
+    decoration: BoxDecoration(
+      color: background,
+      border: Border.all(color: accent.withValues(alpha: 0.28)),
+      borderRadius: BorderRadius.circular(17),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: accent, size: 20),
+        const SizedBox(height: 13),
+        Text(
+          label,
+          style: TextStyle(
+            color: accent,
+            fontSize: 10,
+            letterSpacing: 1.1,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 5),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value.toStringAsFixed(1),
+            style: TextStyle(
+              color: accent,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const Text('µg/m³', style: TextStyle(color: muted, fontSize: 11)),
+      ],
+    ),
+  );
 }
 
 class AppCard extends StatelessWidget {

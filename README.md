@@ -17,7 +17,7 @@ python3 -m api.export_portable_models
 git add public_api && git commit -m "Update dashboard results" && git push
 ```
 
-The JSON routes are `/api/v1/stations.json`, `/api/v1/dashboard/<station>/<horizon>.json`, `/api/v1/rows/<station>/<horizon>/<page>.json`, and `/models/<horizon>.json`, where the horizon is `1`, `6`, or `24` and pages start at `1`. Each dashboard response contains a saved test sample, 36 recent samples, selected model test metrics, interval coverage, and the held-out test row count. The Test data tab loads 100 rows per page. Tapping a row fetches its prepared features and the trained model through HTTPS, runs the model on the phone, then shows the fresh prediction, prediction interval, and recorded actual value. No manual feature entry is needed. The actual value is historical, not a live sensor reading.
+The JSON routes are `/api/v1/stations.json`, `/api/v1/dashboard/<station>/<horizon>.json`, `/api/v1/rows/<station>/<horizon>/<page>.json`, and `/models/<horizon>.json`, where the horizon is `1`, `6`, or `24` and pages start at `1`. Each dashboard response contains a saved test sample, 36 recent samples, selected model test metrics, interval coverage, and the held-out test row count. The Test data tab loads 100 rows per page. Tapping a row opens its detail page. Pressing **Run model** fetches the trained model through HTTPS, runs it on the phone using the row's prepared features, then reveals the fresh prediction, prediction interval, and recorded actual value. No manual feature entry is needed. The actual value is historical, not a live sensor reading.
 
 Build the Flutter Android app from `mobile/`:
 
