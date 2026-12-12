@@ -9,21 +9,22 @@ Notebook source was adapted from the executed notebook6e45ac23e0.ipynb. Old outp
 
 ## Mobile results dashboard
 
-The `api/` server reads the saved 2024 test predictions and metrics from `03_evaluation/`. It uses Python's standard library and does not need the model training packages. Start it from the repository root:
+The mobile app reads public JSON responses in `public_api/` over HTTPS from this GitHub repository. It works on Wi-Fi or mobile data without a local server. The responses contain saved 2024 test predictions and metrics from `03_evaluation/`; they are historical evaluation data, not current air quality or live forecasts. After changing the evaluation files, regenerate and push the responses:
 
 ```bash
-python3 -m api.server --host 0.0.0.0 --port 8000
+python3 -m api.export_static
+git add public_api && git commit -m "Update dashboard results" && git push
 ```
 
-Available routes are `GET /api/v1/health`, `GET /api/v1/stations`, and `GET /api/v1/dashboard?station=BARC&horizon=1`. The dashboard route accepts horizons `1`, `6`, and `24`. Its response contains the latest saved test sample, 36 recent samples, selected model test metrics, and interval coverage. These results are historical evaluation data, not current air quality or a live forecast.
+The JSON routes are `/api/v1/stations.json` and `/api/v1/dashboard/<station>/<horizon>.json`, where the horizon is `1`, `6`, or `24`. Each dashboard response contains the latest saved test sample, 36 recent samples, selected model test metrics, and interval coverage.
 
-Run the Flutter app from `mobile/`:
+Build the Flutter Android app from `mobile/`:
 
 ```bash
 flutter pub get
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+flutter build apk --release
 ```
 
-`10.0.2.2` reaches the host computer from an Android emulator. Use `http://localhost:8000` for an iOS simulator, or `http://YOUR_COMPUTER_LAN_IP:8000` on a physical device connected to the same network. The app permits local HTTP for development; use an HTTPS API URL before distributing it. Keep the API server running while using the app.
+The APK is at `mobile/build/app/outputs/flutter-apk/app-release.apk`. For local API development, start `python3 -m api.server --host 0.0.0.0 --port 8000` and build with `--dart-define=API_BASE_URL=http://10.0.2.2:8000` for an Android emulator. For a physical device on the same network, use the computer's LAN IP instead. The local API also retains `GET /api/v1/health` and the original query route.
 
 Check the implementation with `python3 -m unittest api.test_server -v`, `cd mobile && flutter analyze`, and `cd mobile && flutter test`.

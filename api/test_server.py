@@ -2,6 +2,7 @@ import json
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
@@ -45,6 +46,14 @@ class DashboardApiTest(unittest.TestCase):
             self.get("/api/v1/dashboard?station=BARC&horizon=5")
         self.assertEqual(caught.exception.code, 400)
         caught.exception.close()
+
+    def test_static_export_matches_api(self):
+        root = Path(__file__).resolve().parents[1] / "public_api/api/v1"
+        with (root / "stations.json").open() as file:
+            self.assertEqual(json.load(file), self.get("/api/v1/stations.json"))
+        path = "/api/v1/dashboard/BARC/1.json"
+        with (root / "dashboard/BARC/1.json").open() as file:
+            self.assertEqual(json.load(file), self.get(path))
 
 
 if __name__ == "__main__":

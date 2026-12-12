@@ -12,7 +12,7 @@ const gold = Color(0xFFFFC46B);
 const muted = Color(0xFF9FB3C2);
 const apiUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8000',
+  defaultValue: 'https://raw.githubusercontent.com/meherajmithun/ML-project/main/public_api',
 );
 
 void main() => runApp(const AirStudyApp());
@@ -81,12 +81,12 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       if (stations.isEmpty) {
-        final response = await get('/api/v1/stations');
+        final response = await get('/api/v1/stations.json');
         stations = List<String>.from(response['stations'] as List);
         if (!stations.contains(station)) station = stations.first;
       }
       final result = await get(
-        '/api/v1/dashboard?station=${Uri.encodeQueryComponent(station)}&horizon=$horizon',
+        '/api/v1/dashboard/${Uri.encodeComponent(station)}/$horizon.json',
       );
       if (mounted) setState(() => data = result);
     } catch (e) {

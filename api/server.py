@@ -4,7 +4,7 @@ from collections import defaultdict
 from csv import DictReader
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import argparse
 import json
 
@@ -54,6 +54,23 @@ def load_results():
     return models, interval_metrics, series
 
 
+def dashboard_payload(station, horizon, models, interval_metrics, series):
+    rows = series.get((station, horizon))
+    if not rows:
+        return None
+    return {
+        "source": "saved_test_evaluation",
+        "station": station,
+        "horizon_hours": horizon,
+        "unit": "µg/m³",
+        "latest": rows[-1],
+        "series": rows[-36:],
+        "model": models[horizon],
+        "interval": interval_metrics[horizon],
+        "note": "Historical test results, not a live air-quality reading or live forecast.",
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     models = {}
     interval_metrics = {}
@@ -72,35 +89,31 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/api/v1/health":
             return self.send_json(200, {"status": "ok", "source": "saved_test_evaluation"})
-        if url.path == "/api/v1/stations":
+        if url.path in ("/api/v1/stations", "/api/v1/stations.json"):
             stations = sorted({station for station, _ in self.series})
             return self.send_json(200, {"stations": stations, "horizons": HORIZONS})
-        if url.path != "/api/v1/dashboard":
+        if url.path.startswith("/api/v1/dashboard/") and url.path.endswith(".json"):
+            parts = url.path.removeprefix("/api/v1/dashboard/").removesuffix(".json").split("/")
+            if len(parts) != 2:
+                return self.send_json(404, {"error": "Endpoint not found"})
+            station = unquote(parts[0])
+            horizon_text = parts[1]
+        elif url.path == "/api/v1/dashboard":
+            query = parse_qs(url.query)
+            station = query.get("station", ["BARC"])[0]
+            horizon_text = query.get("horizon", ["1"])[0]
+        else:
             return self.send_json(404, {"error": "Endpoint not found"})
-
-        query = parse_qs(url.query)
-        station = query.get("station", ["BARC"])[0]
         try:
-            horizon = int(query.get("horizon", ["1"])[0])
+            horizon = int(horizon_text)
         except ValueError:
             return self.send_json(400, {"error": "horizon must be 1, 6, or 24"})
         if horizon not in HORIZONS:
             return self.send_json(400, {"error": "horizon must be 1, 6, or 24"})
-        rows = self.series.get((station, horizon))
-        if not rows:
+        payload = dashboard_payload(station, horizon, self.models, self.interval_metrics, self.series)
+        if payload is None:
             return self.send_json(404, {"error": "No evaluation results for this station"})
-        latest = rows[-1]
-        return self.send_json(200, {
-            "source": "saved_test_evaluation",
-            "station": station,
-            "horizon_hours": horizon,
-            "unit": "µg/m³",
-            "latest": latest,
-            "series": rows[-36:],
-            "model": self.models[horizon],
-            "interval": self.interval_metrics[horizon],
-            "note": "Historical test results, not a live air-quality reading or live forecast.",
-        })
+        return self.send_json(200, payload)
 
 
 def main():

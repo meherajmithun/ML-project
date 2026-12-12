@@ -1,17 +1,7 @@
-# air_quality_dashboard
+# Air Study Android app
 
-A new Flutter project.
+This Flutter dashboard fetches saved PM2.5 test results over HTTPS from the public JSON responses in the repository's `public_api/` directory. It works on Wi-Fi or mobile data. No computer or local API server is needed after installation.
 
-## Getting Started
+From this directory, run `flutter pub get` and `flutter build apk --release`. Install `build/app/outputs/flutter-apk/app-release.apk` on an Android phone.
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The app displays historical 2024 model evaluation results, not live sensor readings or a current forecast. The default response URL is in `lib/main.dart`; `--dart-define=API_BASE_URL=...` can point to a local API for development.
